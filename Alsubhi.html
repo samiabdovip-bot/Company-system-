@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام المؤسسة السحابي المتكامل</title>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root { --primary: #1a237e; --accent: #2e7d32; --danger: #c62828; --bg: #f4f7f9; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg); margin: 0; padding: 10px; }
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        header { background: var(--primary); color: white; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 15px; }
+        input, select, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { cursor: pointer; border: none; padding: 12px; border-radius: 6px; font-weight: bold; width: 100%; transition: 0.3s; }
+        .btn-send { background: var(--accent); color: white; }
+        .btn-delete { background: var(--danger); color: white; padding: 5px; width: auto; font-size: 12px; }
+        
+        /* الأقسام والطلبات */
+        .dept-title { background: #e8eaf6; padding: 8px; border-radius: 5px; font-weight: bold; color: var(--primary); margin-top: 10px; }
+        .note-item { background: #fff; padding: 12px; border-right: 5px solid var(--primary); margin: 10px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .admin-reply { background: #f1f8e9; border: 1px solid #c8e6c9; padding: 8px; margin-top: 8px; border-radius: 5px; font-size: 0.9em; }
+        
+        /* لوحة التحكم للمدير */
+        #adminPanel { border: 2px solid var(--primary); display: none; }
+        .user-row { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+<div id="loginPage" class="card">
+    <h2 style="text-align: center; color: var(--primary);">تسجيل الدخول</h2>
+    <input type="text" id="loginUser" placeholder="اسم المستخدم">
+    <input type="password" id="loginPass" placeholder="كلمة المرور">
+    <button onclick="handleLogin()" style="background: var(--primary); color: white;">دخول</button>
+    <p id="errorMsg" style="color: red; text-align: center;"></p>
+</div>
+
+<div id="mainApp" style="display: none;">
+    <header>
+        <h3 id="welcomeMsg">مرحباً</h3>
+        <button onclick="location.reload()" style="width: auto; background: none; color: white; text-decoration: underline;">خروج</button>
+    </header>
+
+    <div id="adminPanel" class="card">
+        <h4>إدارة الموظفين (للمدير فقط)</h4>
+        <input type="text" id="newEmpName" placeholder="اسم الموظف الجديد">
+        <input type="text" id="newEmpPass" placeholder="كلمة المرور">
+        <select id="newEmpRole">
+            <option value="user">موظف عادي</option>
+            <option value="admin">مسؤول (مدير)</option>
+        </select>
+        <button onclick="createNewUser()" class="btn-send">إضافة الموظف للسحابة</button>
+        <hr>
+        <h5>قائمة الموظفين:</h5>
+        <div id="usersList"></div>
+    </div>
+
+    <div class="card">
+        <h4>إرسال طلب جديد</h4>
+        <select id="targetDept">
+            <option value="it">قسم التقنية</option>
+            <option value="hr">الموارد البشرية</option>
+            <option value="admin">الإدارة العامة</option>
+        </select>
+        <textarea id="reqText" placeholder="اكتب تفاصيل طلبك هنا..."></textarea>
+        <button onclick="sendRequest()" class="btn-send">إرسال الطلب</button>
+    </div>
+
+    <h4>الطلبات الحالية:</h4>
+    <div id="requestsList"></div>
+</div>
+
+<script>
+    // 1. ضع كود Firebase الخاص بك هنا
+    const firebaseConfig// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyDNre81xqO6c7CdFCXfRBIi-5b6MYEH9ZQ",
+  authDomain: "alsubhi-67866.firebaseapp.com",
+  projectId: "alsubhi-67866",
+  storageBucket: "alsubhi-67866.firebasestorage.app",
+  messagingSenderId: "1014240538842",
+  appId: "1:1014240538842:web:f74052577a69be42ab75e3",
+  measurementId: "G-7ZWJ1B1JMJ"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    let currentUser = null;
+
+    // 2. تسجيل الدخول من قاعدة البيانات
+    async function handleLogin() {
+        const name = document.getElementById('loginUser').value;
+        const pass = document.getElementById('loginPass').value;
+
+        const snapshot = await db.collection('users').where('name', '==', name).where('pass', '==', pass).get();
+        
+        if (!snapshot.empty) {
+            currentUser = snapshot.docs[0].data();
+            document.getElementById('loginPage').style.display = 'none';
+            document.getElementById('mainApp').style.display = 'block';
+            document.getElementById('welcomeMsg').innerText = "مرحباً: " + currentUser.name;
+
+            if(currentUser.role === 'admin') {
+                document.getElementById('adminPanel').style.display = 'block';
+                loadUsersList();
+            }
+            listenToRequests();
+        } else {
+            document.getElementById('errorMsg').innerText = "بيانات الدخول غير صحيحة";
+        }
+    }
+
+    // 3. إدارة الموظفين (للمدير)
+    async function createNewUser() {
+        const name = document.getElementById('newEmpName').value;
+        const pass = document.getElementById('newEmpPass').value;
+        const role = document.getElementById('newEmpRole').value;
+        if(!name || !pass) return alert("يرجى إكمال البيانات");
+
+        await db.collection('users').add({ name, pass, role });
+        alert("تمت إضافة الموظف بنجاح");
+        loadUsersList();
+    }
+
+    function loadUsersList() {
+        db.collection('users').onSnapshot(snap => {
+            const list = document.getElementById('usersList');
+            list.innerHTML = '';
+            snap.forEach(doc => {
+                const u = doc.data();
+                list.innerHTML += `
+                    <div class="user-row">
+                        <span>${u.name} (${u.role})</span>
+                        <button onclick="deleteUser('${doc.id}')" class="btn-delete">حذف</button>
+                    </div>`;
+            });
+        });
+    }
+
+    async function deleteUser(id) {
+        if(confirm("حذف الموظف؟")) await db.collection('users').doc(id).delete();
+    }
+
+    // 4. نظام الطلبات السحابي
+    async function sendRequest() {
+        const text = document.getElementById('reqText').value;
+        const dept = document.getElementById('targetDept').value;
+        if(!text) return;
+
+        await db.collection('requests').add({
+            from: currentUser.name,
+            content: text,
+            dept: dept,
+            reply: '',
+            status: 'pending',
+            time: new Date().toLocaleString()
+        });
+        document.getElementById('reqText').value = '';
+    }
+
+    function listenToRequests() {
+        let query = db.collection('requests').orderBy('time', 'desc');
+        
+        // الموظف يرى طلباته فقط، المدير يرى الكل
+        if(currentUser.role !== 'admin') {
+            query = query.where('from', '==', currentUser.name);
+        }
+
+        query.onSnapshot(snap => {
+            const container = document.getElementById('requestsList');
+            container.innerHTML = '';
+            snap.forEach(doc => {
+                const req = doc.data();
+                container.innerHTML += `
+                    <div class="note-item">
+                        <small>${req.time}</small><br>
+                        <strong>من: ${req.from} (قسم: ${req.dept})</strong><br>
+                        <p>${req.content}</p>
+                        ${req.reply ? `<div class="admin-reply"><b>رد الإدارة:</b> ${req.reply}</div>` : ''}
+                        ${currentUser.role === 'admin' ? `
+                            <button onclick="replyTo('${doc.id}')" style="width:auto; font-size:11px;">رد كمدير</button>
+                            <button onclick="deleteReq('${doc.id}')" style="width:auto; font-size:11px; color:red;">حذف</button>
+                        ` : ''}
+                    </div>`;
+            });
+        });
+    }
+
+    async function replyTo(id) {
+        const r = prompt("ادخل الرد:");
+        if(r) await db.collection('requests').doc(id).update({ reply: r });
+    }
+
+    async function deleteReq(id) {
+        if(confirm("حذف الطلب؟")) await db.collection('requests').doc(id).delete();
+    }
+</script>
+</body>
+</html>
